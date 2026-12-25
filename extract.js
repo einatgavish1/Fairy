@@ -4,7 +4,10 @@
 
 import { SHEET_EXT, readWorkbook, workbookText } from "./sheets.js?v=1";
 
-const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+// pdf.js 4.10.38, the legacy build, so older Safari works too.
+const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/";
+// Fonts are drawn without eval.
+const PDF_OPTIONS = { isEvalSupported: false };
 const TESSERACT = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
 
 function loadScript(src) {
@@ -19,10 +22,10 @@ function loadScript(src) {
 
 let pdfjsReady, ocrReady, ocrProgress = null;
 function pdfjs() {
-  pdfjsReady ||= loadScript(PDFJS + "pdf.min.js").then(() => {
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.js";
-    return window.pdfjsLib;
-  });
+  pdfjsReady ||= import(PDFJS + "pdf.min.mjs").then((lib) => {
+    lib.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.mjs";
+    return lib;
+  }, () => { throw new Error("לא הצלחתי לטעון רכיב: " + PDFJS + "pdf.min.mjs"); });
   return pdfjsReady;
 }
 function ocrWorker() {
@@ -167,7 +170,7 @@ function textPreview(text) {
 export async function pageCount(file) {
   if (kindOf(file) !== "pdf") return 1;
   const lib = await pdfjs();
-  const pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
+  const pdf = await lib.getDocument({ data: await file.arrayBuffer(), ...PDF_OPTIONS }).promise;
   const n = pdf.numPages;
   pdf.destroy();
   return n;
@@ -176,7 +179,7 @@ export async function pageCount(file) {
 async function readPdf(file, onProgress, only = 0) {
   onProgress(0.05, "פותח את ה-PDF…");
   const lib = await pdfjs();
-  const pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
+  const pdf = await lib.getDocument({ data: await file.arrayBuffer(), ...PDF_OPTIONS }).promise;
   // the first three pages, or the one page asked for
   const from = only || 1, pages = only ? 1 : Math.min(pdf.numPages, 3);
   const lines = [];
